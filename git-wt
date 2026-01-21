@@ -1,0 +1,115 @@
+#!/bin/bash
+#
+# git-wt - Git Worktree 생성 도구
+# https://github.com/codemon-ai/git-wt
+#
+# 설치:
+#   curl -fsSL https://raw.githubusercontent.com/codemon-ai/git-wt/main/install.sh | bash
+#
+# 사용법:
+#   git-wt [branch-name]
+#
+
+set -e
+
+# 색상 정의
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+# 랜덤 이름 생성 함수
+generate_random_name() {
+  adjectives=("swift" "calm" "bold" "warm" "cool" "keen" "fair" "pure" "wild" "wise" "bright" "quick" "sharp" "fresh" "clear")
+  nouns=("oak" "elm" "fox" "owl" "bay" "sun" "sky" "sea" "leaf" "pine" "wolf" "hawk" "bear" "wave" "wind")
+  adj=${adjectives[$RANDOM % ${#adjectives[@]}]}
+  noun=${nouns[$RANDOM % ${#nouns[@]}]}
+  echo "${adj}-${noun}"
+}
+
+error() {
+  echo -e "${RED}Error:${NC} $1" >&2
+  exit 1
+}
+
+info() {
+  echo -e "${BLUE}$1${NC}"
+}
+
+success() {
+  echo -e "${GREEN}$1${NC}"
+}
+
+show_help() {
+  echo "git-wt - Git Worktree 생성 도구"
+  echo ""
+  echo "사용법:"
+  echo "  git-wt [branch-name]"
+  echo ""
+  echo "옵션:"
+  echo "  -h, --help    도움말 출력"
+  echo ""
+  echo "예시:"
+  echo "  git-wt my-feature    wt/my-feature 브랜치로 워크트리 생성"
+  echo "  git-wt               랜덤 이름으로 워크트리 생성"
+  echo ""
+  echo "워크트리 위치: ../{repo-name}-wt-{branch-name}"
+  exit 0
+}
+
+# 도움말 체크
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+  show_help
+fi
+
+# Git 레포 확인
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+  error "Not a git repository"
+fi
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+REPO_NAME=$(basename "$REPO_ROOT")
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+
+# 브랜치 이름 결정
+if [ -n "$1" ]; then
+  BRANCH_NAME="$1"
+else
+  BRANCH_NAME=$(generate_random_name)
+  info "Generated random name: ${BRANCH_NAME}"
+fi
+
+WORKTREE_PATH="${REPO_ROOT}/../${REPO_NAME}-wt-${BRANCH_NAME}"
+FULL_BRANCH="wt/${BRANCH_NAME}"
+
+# 중복 확인
+if [ -d "$WORKTREE_PATH" ]; then
+  error "Worktree path already exists: ${WORKTREE_PATH}"
+fi
+
+if git show-ref --verify --quiet "refs/heads/${FULL_BRANCH}"; then
+  error "Branch already exists: ${FULL_BRANCH}"
+fi
+
+# 워크트리 생성
+echo ""
+info "Creating worktree..."
+echo "  Repository:    ${REPO_NAME}"
+echo "  Base branch:   ${CURRENT_BRANCH}"
+echo "  New branch:    ${FULL_BRANCH}"
+echo "  Path:          ${WORKTREE_PATH}"
+echo ""
+
+git worktree add -b "${FULL_BRANCH}" "${WORKTREE_PATH}"
+
+if [ $? -eq 0 ]; then
+  echo ""
+  success "✓ Worktree created successfully!"
+  echo ""
+  echo "To switch to the new worktree:"
+  echo -e "  ${YELLOW}cd ${WORKTREE_PATH}${NC}"
+  echo ""
+  echo "To remove later:"
+  echo -e "  ${YELLOW}git worktree remove ${WORKTREE_PATH}${NC}"
+fi
